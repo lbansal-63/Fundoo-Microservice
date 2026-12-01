@@ -109,18 +109,6 @@ app.MapGet("/health", () => Results.Ok("Healthy"));
 // Consul mein register/deregister
 app.UseConsulRegistration(builder.Configuration, app.Lifetime);
 
-// Auto-create database tables if DB is accessible
-using (var scope = app.Services.CreateScope())
-{
-    try
-    {
-        var db = scope.ServiceProvider.GetRequiredService<NotificationDbContext>();
-        db.Database.EnsureCreated();
-    }
-    catch
-    {
-        // Skip if DB is not reachable at startup
-    }
-}
+await app.Services.EnsureNotificationTablesCreatedAsync();
 
 app.Run();

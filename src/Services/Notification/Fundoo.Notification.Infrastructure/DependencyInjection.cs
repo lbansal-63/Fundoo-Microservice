@@ -6,6 +6,7 @@ using Fundoo.Notification.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Fundoo.Notification.Infrastructure;
 
@@ -35,5 +36,46 @@ public static class DependencyInjection
         services.AddHostedService<KafkaEmailConsumer>();
 
         return services;
+    }
+
+    public static async Task EnsureNotificationTablesCreatedAsync(this IServiceProvider services, CancellationToken ct = default)
+    {
+        const int maxAttempts = 5;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                using var scope = services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<NotificationDbContext>();
+
+                await db.Database.EnsureCreatedAsync(ct);
+                await db.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE IF NOT EXISTS "NotificationLogs" (
+                        "Id" uuid NOT NULL PRIMARY KEY,
+                        "Recipient" character varying(256) NOT NULL,
+                        "Subject" character varying(500) NOT NULL,
+                        "Status" character varying(50) NOT NULL,
+                        "SentAtUtc" timestamp with time zone NOT NULL,
+                        "ErrorMessage" text
+                    );
+                    """, ct);
+
+                return;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                using var logScope = services.CreateScope();
+                var logger = logScope.ServiceProvider.GetService<ILogger<NotificationDbContext>>();
+                logger?.LogWarning(ex, "Notification DB initialization attempt {Attempt}/{MaxAttempts} failed.", attempt, maxAttempts);
+
+                if (attempt == maxAttempts)
+                {
+                    logger?.LogError(ex, "Notification DB initialization failed after {MaxAttempts} attempts.", maxAttempts);
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            }
+        }
     }
 }

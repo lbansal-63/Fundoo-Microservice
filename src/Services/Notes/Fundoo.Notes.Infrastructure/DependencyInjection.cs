@@ -6,6 +6,7 @@ using Fundoo.Notes.Infrastructure.Caching;
 using Fundoo.Notes.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace Fundoo.Notes.Infrastructure;
@@ -44,11 +45,14 @@ public static class DependencyInjection
 
     public static async Task EnsureNotesTablesCreatedAsync(this IServiceProvider services, CancellationToken ct = default)
     {
-        try
+        const int maxAttempts = 5;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            using var scope = services.CreateScope();
-            var dataSource = scope.ServiceProvider.GetRequiredService<NpgsqlDataSource>();
-            await using var cmd = dataSource.CreateCommand("""
+            try
+            {
+                using var scope = services.CreateScope();
+                var dataSource = scope.ServiceProvider.GetRequiredService<NpgsqlDataSource>();
+                await using var cmd = dataSource.CreateCommand("""
                 CREATE TABLE IF NOT EXISTS notes (
                     id UUID PRIMARY KEY,
                     user_id UUID NOT NULL,
@@ -97,11 +101,23 @@ public static class DependencyInjection
                     created_at_utc TIMESTAMP WITH TIME ZONE NOT NULL
                 );
                 """);
-            await cmd.ExecuteNonQueryAsync(ct);
-        }
-        catch
-        {
-            // Logging or skip if DB is not reachable at startup
+                await cmd.ExecuteNonQueryAsync(ct);
+                return;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                using var logScope = services.CreateScope();
+                var logger = logScope.ServiceProvider.GetService<ILogger<NpgsqlDataSource>>();
+                logger?.LogWarning(ex, "Notes DB initialization attempt {Attempt}/{MaxAttempts} failed.", attempt, maxAttempts);
+
+                if (attempt == maxAttempts)
+                {
+                    logger?.LogError(ex, "Notes DB initialization failed after {MaxAttempts} attempts.", maxAttempts);
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            }
         }
     }
 }

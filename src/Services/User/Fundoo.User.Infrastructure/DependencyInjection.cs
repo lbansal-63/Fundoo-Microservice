@@ -8,6 +8,7 @@ using Fundoo.User.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Fundoo.User.Infrastructure;
 
@@ -106,5 +107,69 @@ public static class DependencyInjection
         services.AddScoped<IForgotPasswordService, ForgotPasswordService>();
 
         return services;
+    }
+
+    public static async Task EnsureUserTablesCreatedAsync(this IServiceProvider services, CancellationToken ct = default)
+    {
+        const int maxAttempts = 5;
+        for (var attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            try
+            {
+                using var scope = services.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<UserDbContext>();
+
+                // EnsureCreated only creates tables when the DB has no tables yet;
+                // CREATE TABLE IF NOT EXISTS guarantees tables exist even when sharing a DB.
+                await db.Database.EnsureCreatedAsync(ct);
+                await db.Database.ExecuteSqlRawAsync("""
+                    CREATE TABLE IF NOT EXISTS "Users" (
+                        "Id" uuid NOT NULL PRIMARY KEY,
+                        "CreatedAtUtc" timestamp with time zone NOT NULL,
+                        "Email" character varying(256) NOT NULL,
+                        "FirstName" text NOT NULL,
+                        "GoogleSubject" character varying(255),
+                        "IsActive" boolean NOT NULL,
+                        "LastName" text NOT NULL,
+                        "NormalizedEmail" character varying(256) NOT NULL,
+                        "PasswordHash" text NOT NULL,
+                        "RecoveryCodeHashes" text,
+                        "TwoFactorEnabled" boolean NOT NULL,
+                        "TwoFactorFailedCount" integer NOT NULL,
+                        "TwoFactorLastStep" bigint NOT NULL,
+                        "TwoFactorLockedUntilUtc" timestamp with time zone,
+                        "TwoFactorSecret" text,
+                        "UpdatedAtUtc" timestamp with time zone NOT NULL
+                    );
+
+                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_Users_GoogleSubject" ON "Users" ("GoogleSubject");
+                    CREATE UNIQUE INDEX IF NOT EXISTS "IX_Users_NormalizedEmail" ON "Users" ("NormalizedEmail");
+
+                    CREATE TABLE IF NOT EXISTS "PasswordResetTokens" (
+                        "Id" uuid NOT NULL PRIMARY KEY,
+                        "ExpiresAtUtc" timestamp with time zone NOT NULL,
+                        "TokenHash" text NOT NULL,
+                        "UsedAtUtc" timestamp with time zone,
+                        "UserId" uuid NOT NULL
+                    );
+                    """, ct);
+
+                return;
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                using var logScope = services.CreateScope();
+                var logger = logScope.ServiceProvider.GetService<ILogger<UserDbContext>>();
+                logger?.LogWarning(ex, "User DB initialization attempt {Attempt}/{MaxAttempts} failed.", attempt, maxAttempts);
+
+                if (attempt == maxAttempts)
+                {
+                    logger?.LogError(ex, "User DB initialization failed after {MaxAttempts} attempts.", maxAttempts);
+                    return;
+                }
+
+                await Task.Delay(TimeSpan.FromSeconds(2), ct);
+            }
+        }
     }
 }

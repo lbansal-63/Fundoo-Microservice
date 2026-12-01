@@ -122,17 +122,6 @@ app.MapGet("/health", () => Results.Ok("Healthy"));
 // Consul mein register karo (startup par) aur deregister karo (shutdown par)
 app.UseConsulRegistration(builder.Configuration, app.Lifetime);
 
-using (var scope = app.Services.CreateScope())
-{
-    try
-    {
-        var db = scope.ServiceProvider.GetRequiredService<Fundoo.User.Infrastructure.Persistence.UserDbContext>();
-        db.Database.EnsureCreated();
-    }
-    catch
-    {
-        // Skip if DB is not reachable at startup
-    }
-}
+await app.Services.EnsureUserTablesCreatedAsync();
 
 app.Run();
