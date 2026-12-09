@@ -41,10 +41,15 @@ builder.Services
             ValidateLifetime = true,
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
+            RoleClaimType = "role",
             ClockSkew = TimeSpan.FromMinutes(1)
         };
     });
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(o =>
+{
+    o.AddPolicy("AdminOnly", p => p.RequireAuthenticatedUser().RequireRole("Admin"));
+    o.AddPolicy("ActiveUser", p => p.RequireAuthenticatedUser().RequireRole("User", "Admin"));
+});
 
 builder.Services.AddControllers(o => o.Filters.Add<FluentValidationFilter>());
 builder.Services.AddValidatorsFromAssemblyContaining<RegisterRequestValidator>();

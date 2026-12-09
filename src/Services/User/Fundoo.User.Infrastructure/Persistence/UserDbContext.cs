@@ -15,6 +15,7 @@ public class UserDbContext(DbContextOptions<UserDbContext> options) : DbContext(
             e.HasIndex(u => u.NormalizedEmail).IsUnique();
             e.Property(u => u.Email).HasMaxLength(256);
             e.Property(u => u.NormalizedEmail).HasMaxLength(256);
+            e.Property(u => u.Role).HasMaxLength(50).HasDefaultValue(UserRoles.User);
 
             e.Property(u => u.GoogleSubject).HasMaxLength(255);
             e.HasIndex(u => u.GoogleSubject).IsUnique();

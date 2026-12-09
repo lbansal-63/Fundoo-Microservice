@@ -17,7 +17,8 @@ public class JwtTokenService(JwtOptions options) : ITokenService
             Subject = new ClaimsIdentity(new[]
             {
                 new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
-                new Claim(JwtRegisteredClaimNames.Email, user.Email)
+                new Claim(JwtRegisteredClaimNames.Email, user.Email),
+                new Claim("role", string.IsNullOrWhiteSpace(user.Role) ? UserRoles.User : user.Role)
             }),
             Issuer = options.Issuer,
             Audience = options.Audience,

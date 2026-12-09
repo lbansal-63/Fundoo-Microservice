@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Fundoo.Notes.Api.Controllers;
 
 [ApiController]
-[Authorize]
+[Authorize(Policy = "NotesAccess")]
 [ApiVersion("1.0")]
 [ApiVersion("2.0")]
 [Route("api/v{version:apiVersion}/notes")]

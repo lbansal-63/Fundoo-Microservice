@@ -134,6 +134,7 @@ public static class DependencyInjection
                         "NormalizedEmail" character varying(256) NOT NULL,
                         "PasswordHash" text NOT NULL,
                         "RecoveryCodeHashes" text,
+                        "Role" character varying(50) NOT NULL DEFAULT 'User',
                         "TwoFactorEnabled" boolean NOT NULL,
                         "TwoFactorFailedCount" integer NOT NULL,
                         "TwoFactorLastStep" bigint NOT NULL,
@@ -141,6 +142,8 @@ public static class DependencyInjection
                         "TwoFactorSecret" text,
                         "UpdatedAtUtc" timestamp with time zone NOT NULL
                     );
+
+                    ALTER TABLE "Users" ADD COLUMN IF NOT EXISTS "Role" character varying(50) NOT NULL DEFAULT 'User';
 
                     CREATE UNIQUE INDEX IF NOT EXISTS "IX_Users_GoogleSubject" ON "Users" ("GoogleSubject");
                     CREATE UNIQUE INDEX IF NOT EXISTS "IX_Users_NormalizedEmail" ON "Users" ("NormalizedEmail");
